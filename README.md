@@ -256,3 +256,44 @@ The framework aims to improve the trustworthiness, accountability, and reliabili
 **Category:** AI / Machine Learning / Software Engineering  
 **Language:** Python
 **Status:** Under Development
+
+### REST API (FastAPI)
+
+AgentGuard exposes its reliability and verification functionality through REST API endpoints using FastAPI.
+
+**Available endpoints:**
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | API welcome message |
+| GET | `/health` | Health check |
+| POST | `/tasks` | Create a task |
+| GET | `/tasks/{task_id}` | View a task |
+| DELETE | `/tasks/{task_id}` | Delete a task with approval |
+| POST | `/agent/run` | Generate, validate, and execute an AI-proposed action |
+
+**API capabilities:**
+- Integrates the local AI agent with the AgentGuard validation pipeline.
+- Enforces role-based permissions.
+- Requires approval for high-risk task deletion.
+- Validates API request data.
+- Records invalid proposals and pending-review decisions in the audit log.
+- Returns structured execution and verification results.
+
+**Run the API:**
+
+```bash
+python -m uvicorn api:app --reload
+```
+
+Open the interactive API documentation:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+**Run API tests:**
+
+```bash
+python -m pytest tests/test_api.py -v
+```

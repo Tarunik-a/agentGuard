@@ -453,6 +453,7 @@ def save_audit_record(report, file_path="audit_log.jsonl"):
         "VERIFICATION_FAILED",
         "EXECUTION_FAILED",
         "NOT_COMPLETED",
+        "PENDING_REVIEW",
     ]:
         return {"saved": False, "error": "Audit report has an invalid outcome"}
 
