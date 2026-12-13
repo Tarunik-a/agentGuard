@@ -1,5 +1,7 @@
 import json
 from ollama import chat
+import re
+
 
 
 def generate_action(user_request):
@@ -12,29 +14,29 @@ def generate_action(user_request):
                 {
                     "role": "system",
                     "content": """
-                    You convert user instructions into structured task actions.
+                    Convert user instructions into structured task actions.
 
                     STRICT RULES:
 
                     1. Never invent or assume missing information.
-                    2. Never use default titles or priorities.
-                    3. For create_task, both title and priority
-                    must be explicitly provided by the user.
-                    4. For view_task and delete_task, task_id
-                    must be explicitly provided by the user.
-                    5. If any required information is missing,
-                    return {"action": "invalid"}.
-                    6. Do not generate unsupported actions.
+                    2. For create_task, title and priority are required.
+                    3. For view_task, task_id is required.
+                    4. For delete_task, accept either task_id
+                       or the exact task_title provided by the user.
+                    5. Never invent a task ID or title.
+                    6. If required information is missing,
+                       return {"action": "invalid"}.
+                    7. Do not generate unsupported actions.
 
                     Supported actions:
-                    - create_task: title and priority required.
-                    - view_task: task_id required.
-                    - delete_task: task_id required.
+                    - create_task: title and priority.
+                    - view_task: task_id.
+                    - delete_task: task_id or task_title.
 
                     Allowed priorities: high, medium, low.
 
-                    Return only a valid JSON object containing:
-                    action, title, priority, task_id.
+                    Return only JSON with these fields:
+                    action, title, priority, task_id, task_title.
                     """,
                 },
                 {"role": "user", "content": user_request},
@@ -42,47 +44,87 @@ def generate_action(user_request):
         )
 
         proposed_action = json.loads(response.message.content)
+        print("RAW AI ACTION:", proposed_action)
 
     except Exception as e:
         print("AI Adapter Error:", e)
         return {"action": "invalid"}
 
     action = proposed_action.get("action")
-
     user_text = user_request.lower()
 
     explicit_priorities = ["high", "medium", "low"]
 
     has_explicit_priority = any(
-        priority in user_text.split() for priority in explicit_priorities
+        priority in user_text.split()
+        for priority in explicit_priorities
     )
 
     if action == "create_task":
+
+        title = proposed_action.get("title")
+        priority = proposed_action.get("priority")
+
         if (
-            not proposed_action.get("title")
-            or not proposed_action.get("priority")
-            or proposed_action.get("priority") not in ["high", "medium", "low"]
+            not title
+            or title.lower() not in user_text
+            or priority not in explicit_priorities
             or not has_explicit_priority
         ):
             return {"action": "invalid"}
 
-    elif action in ["view_task", "delete_task"]:
-        task_id = proposed_action.get("task_id")
-
-        if not task_id:
-            return {"action": "invalid"}
-
-        if str(task_id).lower() not in user_text:
-            return {"action": "invalid"}
-
-    else:
-        return {"action": "invalid"}
-
-    if action == "create_task":
         return {
             "action": "create_task",
-            "title": proposed_action["title"],
-            "priority": proposed_action["priority"],
+            "title": title,
+            "priority": priority,
         }
 
-    return {"action": action, "task_id": str(proposed_action["task_id"])}
+    elif action == "view_task":
+
+        task_id = proposed_action.get("task_id")
+
+        if not task_id or str(task_id).lower() not in user_text:
+            return {"action": "invalid"}
+
+        return {
+            "action": "view_task",
+            "task_id": str(task_id),
+        }
+
+    elif action == "delete_task":
+
+        task_id = proposed_action.get("task_id")
+
+        # Extract the title from the user's original request.
+        match = re.search(
+            r"(?:delete|remove)\s+(?:(?:the\s+)?task\s+)?(.+)",
+            user_request,
+            re.IGNORECASE
+        )
+
+        if match:
+            task_title = match.group(1).strip().strip('"\'')
+
+            if task_title:
+                return {
+                    "action": "delete_task",
+                    "task_title": task_title
+                }
+
+        # Otherwise, accept an explicitly supplied UUID.
+        if task_id:
+            try:
+                import uuid
+                valid_id = str(uuid.UUID(str(task_id)))
+            except ValueError:
+                return {"action": "invalid"}
+
+            if valid_id.lower() in user_text:
+                return {
+                    "action": "delete_task",
+                    "task_id": valid_id
+                }
+
+            return {"action": "invalid"}
+
+    return {"action": "invalid"}

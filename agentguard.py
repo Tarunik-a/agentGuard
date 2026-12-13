@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 from agent_adapter import generate_action
 
 
+
 class ActionSchema(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -21,6 +22,7 @@ class ActionSchema(BaseModel):
     title: str | None = None
     priority: Literal["high", "medium", "low"] | None = None
     task_id: str | None = None
+    task_title: str | None = None
 
     @model_validator(mode="after")
     def validate_action_fields(self):
@@ -29,9 +31,15 @@ class ActionSchema(BaseModel):
             if not self.title or not self.priority:
                 raise ValueError("create_task requires title and priority")
 
-        elif self.action in ["view_task", "delete_task"]:
+        elif self.action == "view_task":
             if not self.task_id:
-                raise ValueError(f"{self.action} requires task_id")
+                raise ValueError("view_task requires task_id")
+
+        elif self.action == "delete_task":
+            if not self.task_id and not self.task_title:
+                raise ValueError(
+                    "delete_task requires task_id or task_title"
+                )
 
         return self
 
@@ -161,7 +169,19 @@ def verify_intent(user_request, proposed):
         if "delete" not in request and "remove" not in request:
             return False
 
-        return str(proposed.get("task_id")) in request
+        task_id = str(proposed.get("task_id", ""))
+        task_title = str(proposed.get("task_title", "")).strip().lower()
+
+        if task_title and task_title in request:
+            return True
+
+        if task_id and re.search(
+            rf"(?<!\w){re.escape(task_id)}(?!\w)",
+            request
+        ):
+            return True
+
+        return False
 
     return False
 
@@ -206,6 +226,25 @@ def view_task(task_id):
     finally:
         session.close()
 
+
+def get_all_tasks():
+    session = SessionLocal()
+
+    try:
+        db_tasks = session.query(Task).all()
+
+        return [
+            {
+                "id": task.id,
+                "title": task.title,
+                "priority": task.priority,
+                "created_at": task.created_at.isoformat() if task.created_at else None
+            }
+            for task in db_tasks
+        ]
+
+    finally:
+        session.close()
 
 def delete_task(task_id):
 
@@ -489,6 +528,7 @@ def save_audit_record(report, file_path="audit_log.jsonl"):
     try:
         audit_record = AuditRecord(
             record_id=report["record_id"],
+            task_id=report.get("task_id"),
             decision=report["decision"],
             execution=report["execution"],
             verification=report["verification"],

@@ -11,12 +11,18 @@ class Task(Base):
     id = Column(String(36), primary_key=True)
     title = Column(String(255), nullable=False)
     priority = Column(String(10), nullable=False)
+    created_at = Column(
+    DateTime,
+        default=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
+        nullable=False
+    )
 
 
 class AuditRecord(Base):
     __tablename__ = "audit_records"
 
     record_id = Column(String(36), primary_key=True)
+    task_id = Column(String(36), nullable=True)
     decision = Column(String(30), nullable=False)
     execution = Column(String(30), nullable=False)
     verification = Column(String(30), nullable=False)
